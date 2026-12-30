@@ -123,3 +123,42 @@ body.intera #mappa{flex:1;min-height:0}
 #bordo a{text-decoration:none;min-height:44px;display:flex;align-items:center}#bordo button{font-weight:600;min-height:44px;padding:0 6px;text-decoration:underline}
 .due{display:flex;flex-wrap:wrap;gap:0 22px}
 #contenuto label input,textarea{display:block;width:100%;min-height:50px;margin-top:6px;border:1px solid #cdbfb7;border-radius:8px;padding:11px 13px;font:inherit;color:inherit;background:#fff}
+
+/* ---- con una mano sola ---- */
+html{-webkit-tap-highlight-color:transparent}
+a,button,input,select{touch-action:manipulation}
+:root{--barra:calc(60px + env(safe-area-inset-bottom))}
+body{padding-bottom:var(--barra)}
+#barra{position:fixed;left:0;right:0;bottom:0;z-index:1300;height:var(--barra);padding-bottom:env(safe-area-inset-bottom);display:flex;justify-content:center;background:#fff;border-top:1px solid var(--riga)}
+#barra a{flex:1;max-width:120px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:.78rem;line-height:1;color:var(--grigio);text-decoration:none;white-space:nowrap}
+#barra a[aria-current]{color:var(--terra);font-weight:600}
+#barra svg{width:25px;height:25px}
+@media(max-height:460px){#barra,body.casa #fondo{display:none}body{padding-bottom:0}}
+body.intera main{height:calc(100dvh - var(--barra))}
+#fondo{display:none}
+body.casa #fondo{display:block;position:fixed;top:0;left:0;right:0;height:46dvh;z-index:0}
+body.casa main{position:relative;z-index:1;margin-top:calc(46dvh - 18px);padding:8px var(--lato) 24px;min-height:calc(54dvh + 18px - var(--barra));background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -3px 16px #2a242226}
+.maniglia{width:42px;height:4px;border-radius:2px;background:#d8cbc3;margin:2px auto 12px}
+.centra{position:absolute;right:16px;top:-62px;margin:0;width:50px;height:50px;background:#fff;box-shadow:0 2px 10px #2a242240}
+body.casa .campo{margin:0;min-height:58px;border:0;background:var(--sabbia);border-radius:14px;text-decoration:none;font-size:1.25rem;font-weight:600;color:var(--testo)}
+body.casa .campo svg{color:var(--terra)}
+.mete{display:flex;gap:8px;overflow-x:auto;margin:12px calc(var(--lato)*-1) 4px;padding:0 var(--lato);scrollbar-width:none}
+.mete::-webkit-scrollbar{display:none}
+.mete a{flex:none;display:flex;align-items:center;min-height:46px;padding:0 16px;border-radius:23px;border:1px solid #dccfc6;text-decoration:none;font-weight:600;max-width:60vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mete a:last-child{color:var(--terra);border-style:dashed}
+.carta{padding:12px 0 4px;border-bottom:1px solid var(--riga)}.carta:last-of-type{border:0}
+.carta .nome{display:flex;justify-content:space-between;align-items:baseline;gap:12px;text-decoration:none;min-height:34px}
+.carta .nome .p{flex:none}
+.arr{display:grid;grid-template-columns:3.2rem minmax(0,1fr) auto;gap:12px;align-items:center;min-height:52px;text-decoration:none;line-height:1.25}
+.arr .ln{text-align:center;font-size:1.05rem;padding:3px 0}
+.arr>b{font:600 1.7rem/1 "Fira Cond","Fira Sans",sans-serif;text-align:right;white-space:nowrap}.arr small{font:400 .9rem "Fira Sans",sans-serif}
+.scelta{display:grid;grid-template-columns:3.6rem 1fr;gap:14px;align-items:center;width:100%;min-height:76px;padding:12px 14px;margin-top:10px;border:1.5px solid #dccfc6;border-radius:14px}
+.scelta .ln{text-align:center;font-size:1.25rem;padding:6px 0}.scelta b,.scelta .p{display:block}.scelta b{font-size:1.12rem}
+.scelta.presa{border-color:#1f6b40;background:#eef6f0}
+.busvivo{display:grid;place-items:center}.busvivo b{background:#1f6b40;color:#fff;border:2px solid #fff;border-radius:8px;padding:3px 8px;font-size:.95rem;box-shadow:0 1px 6px #0005}
+:is(a,button):active{opacity:.6}
+:is(.fr,.riga,.arr,.opz,.scelta,.primo):active{background:var(--sabbia);opacity:1}
+@media(prefers-reduced-motion:no-preference){@keyframes entra{from{opacity:.35}}body:not(.casa) main>*{animation:entra .11s ease-out}}
+body.casa #fondo .leaflet-control-zoom{display:none}
+body.casa #fondo .leaflet-bottom.leaflet-right{right:auto;left:0;bottom:20px}
+#bordo:not([hidden])~#fondo{height:calc(46dvh + 54px)}

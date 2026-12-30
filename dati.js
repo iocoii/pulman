@@ -23,7 +23,15 @@ try {
   operaio.onmessage = rispondi;
   operaio.onerror = () => { operaio = null; for (const a of attese.values()) senzaOperaio(a.m); };
 } catch { operaio = null; }
+// Le partenze e le corse di un giorno non cambiano: chi torna indietro le rivede all'istante.
+const gia = new Map();
 export function api(percorso, parametri = {}, segnale) {
+  if (!/^(fermate|corse|linee)/.test(percorso)) return chiedi(percorso, parametri, segnale);
+  const k = percorso + JSON.stringify(parametri);
+  if (!gia.has(k)) { if (gia.size > 150) gia.delete(gia.keys().next().value); gia.set(k, chiedi(percorso, parametri).catch(e => { gia.delete(k); throw e; })); }
+  return gia.get(k);
+}
+function chiedi(percorso, parametri = {}, segnale) {
   if (percorso.startsWith('mappa/')) return import('./lettore.js').then(l => l.riquadro(percorso.slice(6))).catch(e => { throw e.rete ? new SenzaRete() : e; });
   return new Promise((si, no) => {
     const m = { n: ++contatore, percorso, parametri, adesso: adesso() };
@@ -95,4 +103,16 @@ export function dovesono(fresca = false) {
       e => no(new Error(e.code === 1 ? 'Non ho il permesso di vedere dove sei. Scrivi da dove parti.' : 'Non riesco a capire dove sei. Scrivi da dove parti.')),
       { enableHighAccuracy: true, timeout: 10000, maximumAge: fresca ? 5000 : 60000 });
   });
+}
+
+// Chiede il permesso solo quando la persona tocca qualcosa; se l'ha già dato lo si usa.
+let ultimaPosizione = null;
+export const posizioneNota = () => ultimaPosizione;
+export async function permessoPosizione() {
+  try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return !!leggi('posizione', false); }
+}
+export async function dovesonoOra(fresca) {
+  const p = await dovesono(fresca);
+  scrivi('posizione', true);
+  return (ultimaPosizione = p);
 }

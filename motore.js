@@ -41,6 +41,8 @@ export class Motore {
     if (cosa === 'stato') return this.stato(adesso);
     if (cosa === 'cerca') return this.cerca(q.q, q.lat != null ? [+q.lat, +q.lon] : null, !!q.solo_fermate);
     if (cosa === 'vicine') return { fermate: await this.vicine([+q.lat, +q.lon], +(q.quante || 5)) };
+    if (cosa === 'intorno') return this.intorno([+q.lat, +q.lon], +(q.quante || 4));
+    if (cosa === 'inviaggio') return this.inViaggio(adesso);
     if (cosa === 'fermate') return dopo ? this.partenze(chi, giorno) : { fermate: (await this.dati()).o.fermate };
     if (cosa === 'corse') return this.corsa(chi);
     if (cosa === 'linee') return chi ? this.linea(chi, giorno) : this.linee();
@@ -66,6 +68,18 @@ export class Motore {
   async vicine(p, quante) {
     const g = await this.piano(), { o } = await this.dati();
     return [...g.vicine(g.grafo.da(p, 2000), 2000)].sort((a, b) => a[1] - b[1]).slice(0, quante).map(([i, m]) => ({ ...o.fermate[i], metri: Math.round(m), minuti: minutiAPiedi(m) }));
+  }
+
+  // In linea d'aria, senza caricare le strade: serve ad aprire l'app all'istante.
+  async intorno(p, quante) {
+    const { o } = await this.dati();
+    return { fermate: o.fermate.filter(f => f.punto).map(f => [metri(p, f.punto), f]).sort((a, b) => a[0] - b[0]).slice(0, quante).map(([d, f]) => ({ ...f, metri: Math.round(d), minuti: Math.max(1, minutiAPiedi(d * 1.3)) })) };
+  }
+  async inViaggio(adesso) { // le corse che possono essere per strada adesso, col percorso
+    const { o } = await this.dati(), out = [];
+    for (const [giorno, m] of [[adesso.giorno, adesso.minuti], [piuGiorni(adesso.giorno, -1), adesso.minuti + GIORNO]])
+      for (const c of o.corse) if (c.minuti[0] - 10 <= m && m <= c.minuti.at(-1) + 60 && o.attiva(c.servizio, giorno)) out.push({ ...(await this.corsa(c.id)), giorno });
+    return { corse: out };
   }
 
   // ---- partenze

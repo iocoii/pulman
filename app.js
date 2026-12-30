@@ -10,6 +10,7 @@ const h = (t, ...v) => grezzo(t.reduce((a, x, i) => a + x + (i < v.length ? [v[i
 const ic = {
   cerca: '<circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4 4"/>', ind: '<path d="M15 5l-7 7 7 7"/>', qui: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
   stella: '<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z"/>', gira: '<path d="M7 4v15M3.500 15.500 7 19l3.500-3.500M17 20V5M13.500 8.500 17 5l3.500 3.500"/>',
+  bus: '<rect x="5" y="3.5" width="14" height="14" rx="2.5"/><path d="M5 11.500h14M8 17.500V20M16 17.500V20M8.500 14.500h.01M15.500 14.500h.01"/>', linee: '<circle cx="6" cy="5.500" r="2.200"/><circle cx="18" cy="18.500" r="2.200"/><path d="M8.200 5.500H15a3.200 3.200 0 0 1 0 6.500H9a3.200 3.200 0 0 0 0 6.500h6.800"/>', altro: '<path d="M5 7h14M5 12h14M5 17h14"/>', palo: '<circle cx="12" cy="7" r="4"/><path d="M12 11v10M8.500 21h7"/>',
   mappa: '<path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>',
 };
 const icona = n => grezzo(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ic[n]}</svg>`);
@@ -19,7 +20,6 @@ const urlVai = (da, a, extra = {}) => '#/vai?' + new URLSearchParams({ ...(da &&
 const minuscola = s => /^(Via|Viale|Corso|Piazza|Piazzale|Largo|Contrada|Bivio|Località)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const circa = x => x.stimato ? 'circa ' : '';
 const doveSta = f => !f.punto ? 'Posizione sconosciuta.' : f.incertezza_m > 50 ? `Posizione approssimata: può essere fino a ${f.incertezza_m} metri più in là.` : f.giudizio === 'contraddetta' ? 'Posizione da confermare: può essere più in là.' : f.giudizio === 'concorde' ? '' : 'Posizione indicativa: guardati intorno.';
-const COMETRA = 'Per ora ci sono le linee del Consorzio, non i bus urbani di Co.Me.Tra.';
 
 let stato = null, giro = 0, mappaViva = null, orologio = null;
 // Le fermate spostate dagli utenti valgono subito, senza aspettare una nuova pubblicazione.
@@ -30,13 +30,20 @@ const inRitardo = n => n > 1 ? `, circa ${n} minuti di ritardo` : n < -1 ? `, ci
 const caricaStato = () => api('stato').then(s => (stato = s)).catch(() => stato);
 const dataOrari = s => s ? `Orari previsti, controllati il ${D.giornoLungo(s, true).replace(/^\S+ /, '')}.` : 'Orari previsti.';
 
-function mostra(html, titolo, { intera = false, fuoco = true } = {}) {
+// Le schermate d'attesa si vedono solo se l'attesa è vera: sotto i 180 ms sarebbero un lampo.
+let tardi = null;
+function attesa(html, titolo) { clearTimeout(tardi); const n = giro; tardi = setTimeout(() => { if (n === giro) mostra(html, titolo); }, 180); }
+let daRipristinare = 0; // dove si era arrivati nella pagina a cui si torna
+function mostra(html, titolo, { intera = false, fuoco = true, casa = false } = {}) {
+  clearTimeout(tardi);
+  document.body.classList.toggle('casa', casa);
   if (mappaViva) { mappaViva.stop(); mappaViva.remove(); mappaViva = null; }
   document.body.classList.toggle('intera', intera);
   main.innerHTML = html.html;
   document.title = titolo ? `${titolo} · Pulman` : 'Pulman, i bus di Cosenza, Rende e Unical';
   if (fuoco) { window.scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
+const rimetti = () => { if (daRipristinare) window.scrollTo(0, daRipristinare); daRipristinare = 0; };
 const testa = (dietro = 'Indietro', destra = '') => h`<div class="testa"><button class="ind" data-dietro>${icona('ind')}${dietro}</button>${destra}</div>`;
 function guasto(e, riprova) {
   const senza = e instanceof SenzaRete;
@@ -47,39 +54,130 @@ function guasto(e, riprova) {
 }
 const salvateHtml = () => D.preferite().length ? h`<h2>Le tue fermate</h2>${D.preferite().map(f => h`<a class="fr" href="#/fermata/${f.id}"><b>${f.nome}</b><br><span class="g">${f.comune}</span></a>`)}` : '';
 
-// ---------------------------------------------------------------- home
-async function home(n) {
-  const t = adesso(), posti = D.posti(), rec = D.recenti().filter(r => !posti.some(p => p.rif === r.rif));
-  const base = [...posti, ...rec, { nome: 'Università', sotto: 'Unical, Pensiline', rif: 'rende-unical-pensiline-via-savinio' }, { nome: 'Autostazione', sotto: 'Cosenza', rif: 'cosenza-autostazione' }, { nome: 'Metropolis', sotto: 'Roges', rif: 'rende-roges-metropolis' }];
-  const quattro = base.filter((p, i) => base.findIndex(q => q.rif === p.rif) === i).slice(0, 3);
-  mostra(h`<p class="g" style="margin-bottom:18px">Pulman, ${D.giornoLungo(t.giorno)}</p><h1>Dove vai?</h1>
-    <a class="campo" href="#/cerca" style="text-decoration:none">${icona('cerca')}<span>Un luogo, una via, una fermata</span></a>
-    <div class="luoghi">${quattro.map(p => h`<a href="${urlVai(null, p)}"><b>${p.nome}</b><span class="g p">${p.sotto || ''}</span></a>`)}
-      <a href="#/cerca?per=salva"><b>Aggiungi</b><span class="g p">un posto tuo</span></a></div>
-    <section id="poco" aria-live="polite"></section>
-    ${D.preferite().length > 1 ? h`<h2>Le tue fermate</h2>${D.preferite().slice(1).map(f => h`<a class="fr" href="#/fermata/${f.id}"><b>${f.nome}</b> <span class="g">${f.comune}</span></a>`)}` : ''}
-    <footer class="pie"><p>${dataOrari(stato?.controllato)} ${COMETRA}</p>
-      <nav aria-label="Altre pagine"><a href="#/cerca?per=fermata">Fermate</a><a href="#/linee">Linee</a><a href="#/mappa">Mappa</a><a href="#/info">Informazioni</a>${A.attivo() ? h`<a href="#/moderatori">Cerchiamo moderatori</a>` : ''}</nav></footer>`, '');
-  const provare = [D.preferite()[0], D.leggi('ultima', null), { id: 'cosenza-autostazione' }].filter(Boolean).map(f => f.id);
-  const riempi = async () => {
-    const q = adesso();
-    let p, guaio;
-    while (!p && provare.length) {
-      try { p = await api(`fermate/${provare[0]}/partenze`, { giorno: q.giorno }); }
-      catch (e) { guaio = e; if (e.stato !== 404) break; provare.shift(); } // fermata cambiata: si passa alla prossima
+// ---------------------------------------------------------------- quando arriva davvero
+// Un bus visto prima di questa fermata deve ancora passare, anche se il suo orario è scaduto.
+const arrivoDi = (x, v, t) => { const b = A.visto(v, x.corsa, x.giorno); return b && b.k < x.k ? Math.max(t.minuti, x.minuti + Math.max(0, b.ritardo)) : x.minuti; };
+const passatoDi = (x, v) => { const b = A.visto(v, x.corsa, x.giorno); return !!b && b.k >= x.k; };
+const segnaleDi = (x, v) => { const b = A.visto(v, x.corsa, x.giorno), m = A.mancato(v, x.corsa, x.giorno); return b ? h`<span class="vivo">Visto ${fa(A.minutiFa(v, b))}${inRitardo(b.ritardo)}</span>` : m ? h`<span class="vivo no">${m.persone === 1 ? 'Una persona dice' : `${m.persone} persone dicono`} che non è passato</span>` : ''; };
+
+// ---------------------------------------------------------------- casa: mappa, dove vai, fermate vicine
+// La mappa si crea una volta sola e resta: tornare a casa è istantaneo.
+let sfondo = null;
+async function mappaCasa(n) {
+  if (sfondo) return sfondo;
+  const M = await import('./mappa.js');
+  if (sfondo || n !== giro) return sfondo;
+  const L = window.L, m = M.creaMappa(document.getElementById('fondo'), { zoomControl: false }).setView([39.328, 16.24], 14);
+  const tela = L.canvas({ padding: .3, tolerance: 14 }), bus = L.layerGroup().addTo(m), segni = [];
+  sfondo = { m, io: null, vai(p, z = 16) { m.setView(p, z, { animate: false }); }, me(p) { this.io?.remove(); this.io = M.segnaposto(m, p, '#2f6fd0'); },
+    async bus(v) {
+      const corse = v?.bus.length ? await Promise.all(v.bus.map(b => api(`corse/${encodeURIComponent(b.corsa)}`).then(c => ({ b, c }), () => null))) : [];
+      bus.clearLayers();
+      for (const x of corse) {
+        const p = x && x.b.k < x.c.fermate.length - 1 && A.minutiFa(v, x.b) < 30 && x.c.fermate[x.b.k].punto;
+        if (p) L.marker(p, { icon: L.divIcon({ className: 'busvivo', html: h`<b>${x.c.linea}</b>`.html, iconSize: [46, 30] }), title: `${x.c.linea} per ${x.c.verso}` }).on('click', () => nav(`#/corsa/${x.b.corsa}?g=${x.b.giorno}`)).addTo(bus);
+      }
+    } };
+  api('fermate').then(({ fermate }) => {
+    for (const f of fermate) if (f.punto) segni.push(L.circleMarker(f.punto, { renderer: tela, radius: 6, color: '#a8452a', weight: 2.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => nav(`#/fermata/${f.id}`)).addTo(m));
+    const misura = () => segni.forEach(s => s.setRadius(m.getZoom() < 14 ? 3 : m.getZoom() < 16 ? 6 : 9));
+    m.on('zoomend', misura); misura();
+  }).catch(() => {});
+  return sfondo;
+}
+const DI_CASA = [{ nome: 'Università', sotto: 'Unical, Pensiline', rif: 'rende-unical-pensiline-via-savinio' }, { nome: 'Autostazione', sotto: 'Cosenza', rif: 'cosenza-autostazione' }, { nome: 'Metropolis', sotto: 'Roges', rif: 'rende-roges-metropolis' }];
+const cartaHtml = (f, p, v, t, quante = 3) => {
+  const x = p.partenze.filter(x => (!f.solo || f.solo.has(`${x.linea}|${x.verso}`)) && arrivoDi(x, v, t) >= t.minuti && !passatoDi(x, v)).sort((a, b) => arrivoDi(a, v, t) - arrivoDi(b, v, t)).slice(0, quante), poi = D.prossimoGiorno(p);
+  return h`<section class="carta"><a class="nome" href="#/fermata/${f.id}"><b>${f.nome}</b><span class="g p">${f.minuti ? `${f.minuti} min a piedi` : f.comune}</span></a>
+    ${x.map(y => { const m = arrivoDi(y, v, t) - t.minuti; return h`<a class="arr" href="#/corsa/${y.corsa}?da=${f.id}&g=${y.giorno}">${ln(y.linea)}<span>${y.verso}${segnaleDi(y, v)}</span><b>${m >= 60 ? ora(arrivoDi(y, v, t)) : m ? h`${m}<small> min</small>` : 'ora'}</b></a>`; })}
+    ${x.length ? '' : h`<p class="g p" style="padding:6px 0 10px">${poi ? `Per oggi basta. Si riparte ${D.giornoUmano(poi)}.` : 'Nessuna corsa nelle prossime due settimane.'}</p>`}</section>`;
+};
+async function casa(n) {
+  const rec = D.recenti(), mete = [...D.posti(), ...rec, ...DI_CASA].filter((p, i, a) => a.findIndex(q => q.rif === p.rif) === i).slice(0, 7);
+  mostra(h`<div class="maniglia"></div>
+    <a class="campo" href="#/cerca">${icona('cerca')}<span>Dove vai?</span></a>
+    <div class="mete">${mete.map(p => h`<a href="${urlVai(D.posizioneNota() ? { rif: D.posizioneNota().slice(0, 2).map(x => x.toFixed(6)).join(','), nome: 'La tua posizione' } : null, p)}">${p.nome}</a>`)}<a href="#/cerca?per=salva" aria-label="Aggiungi un posto tuo">+ Aggiungi</a></div>
+    <div id="vicino" aria-live="polite"></div>`, '', { casa: true });
+  main.insertAdjacentHTML('afterbegin', h`<button class="tondo centra" id="centra" aria-label="Fermate vicino a me">${icona('qui')}</button>`.html);
+  const dico = x => { const e = document.getElementById('vicino'); if (e && n === giro) e.innerHTML = x.html; };
+  let v = null, scelte = null, titolo = '';
+  const disegna = async () => {
+    const t = adesso();
+    try {
+      const carte = await Promise.all(scelte.map(async f => [f, await api(`fermate/${f.id}/partenze`, { giorno: t.giorno })]));
+      if (n !== giro) return;
+      // La mappa dietro mostra i bus; la scheda, le fermate con qualcosa in arrivo per prime.
+      dico(h`${titolo ? h`<h2>${titolo}</h2>` : ''}${carte.map(([f, p]) => cartaHtml({ ...p.fermata, ...f }, p, v, t))}${D.posizioneNota() ? '' : h`<button class="b s" id="attiva">${icona('qui')}Mostra le fermate vicino a me</button>`}`);
+      const a = document.getElementById('attiva'); if (a) a.onclick = () => trova(true);
+      rimetti();
+    } catch (e) {
+      if (e.stato === 404) { scelte = [{ id: 'cosenza-autostazione' }]; return disegna(); } // una fermata salvata che non c'è più
+      dico(h`<p class="g" style="padding:14px 0">${e instanceof SenzaRete ? 'Per la prima apertura serve la rete.' : 'Gli orari non si caricano: riprova fra poco.'}</p>`);
     }
-    const el = document.getElementById('poco');
-    if (n !== giro || !el) return;
-    if (!p) { if (!el.innerHTML) el.innerHTML = h`<p class="g" style="margin-top:24px">${guaio instanceof SenzaRete ? 'Senza rete non vedo le prossime partenze.' : 'Le prossime partenze non si caricano: riprova fra poco.'}</p>`.html; return; }
-    const prossime = p.partenze.filter(x => x.minuti >= q.minuti).slice(0, 3);
-    const dalla = p.fermata.nome === 'Autostazione' ? 'Dall’Autostazione' : `Da ${minuscola(p.fermata.nome)}`;
-    el.innerHTML = h`<h2>${dalla}, ${prossime.length ? 'fra poco' : 'per oggi basta'}</h2>
-      ${prossime.map(x => h`<a class="fr" href="#/corsa/${x.corsa}?da=${p.fermata.id}&g=${x.giorno}">Alle <b>${ora(x.minuti)}</b> il ${ln(x.linea)} per ${x.verso}</a>`)}
-      ${prossime.length ? '' : h`<p class="g" style="padding:8px 0">${D.prossimoGiorno(p) ? `Si riparte ${D.giornoUmano(D.prossimoGiorno(p))}.` : 'Nessuna corsa nelle prossime due settimane.'}</p>`}
-      <a class="piu" href="#/fermata/${p.fermata.id}">Vedi tutte le partenze</a>`.html;
   };
-  await riempi();
-  if (n === giro) orologio = setInterval(riempi, 30000);
+  const salvate = () => { const x = [...D.preferite(), D.leggi('ultima', null)].filter(Boolean).filter((f, i, a) => a.findIndex(g => g.id === f.id) === i).slice(0, 4); return x.length ? x.map(f => ({ id: f.id })) : [{ id: 'cosenza-autostazione' }]; };
+  const intorno = async p => {
+    const { fermate } = await api('intorno', { lat: p[0], lon: p[1], quante: 12 });
+    if (fermate[0].metri > 3000) { titolo = 'Sei lontano da queste linee'; scelte = salvate(); return false; }
+    const mie = salvate().filter(f => D.preferite().some(x => x.id === f.id) && !fermate.some(g => g.id === f.id)).slice(0, 2);
+    // Una fermata più lontana serve solo se da lì passa qualcosa che dalle più vicine non c'è.
+    const t = adesso(), offerte = new Set(), utili = [];
+    const tutte = await Promise.all(fermate.filter(f => f.metri < 900).map(async f => [f, await api(`fermate/${f.id}/partenze`, { giorno: t.giorno })]));
+    for (const [f, q] of tutte) {
+      const nuove = q.partenze.filter(x => x.minuti >= t.minuti && x.minuti < t.minuti + 90).map(x => `${x.linea}|${x.verso}`).filter(x => !offerte.has(x));
+      if (nuove.length && utili.length < 3) { nuove.forEach(x => offerte.add(x)); utili.push({ ...f, solo: new Set(nuove) }); }
+    }
+    titolo = ''; scelte = [...(utili.length ? utili : fermate.slice(0, 2)), ...mie];
+    return true;
+  };
+  async function trova(chiesto) {
+    try {
+      const p = await D.dovesonoOra();
+      const qui = await intorno(p);
+      if (n !== giro) return;
+      disegna();
+      const s = await mappaCasa(n); s?.me(p.slice(0, 2)); if (qui) s?.vai(p.slice(0, 2));
+    } catch (e) { if (chiesto && n === giro) { titolo = e.message || ''; disegna(); } }
+  }
+  if (D.posizioneNota()) await intorno(D.posizioneNota()).catch(() => { scelte = salvate(); }); else scelte = salvate();
+  await disegna();
+  document.getElementById('centra').onclick = () => trova(true);
+  A.vivi().then(x => { v = x; if (n !== giro) return; if (v) disegna(); sfondo?.bus(v); });
+  mappaCasa(n).then(async s => {
+    if (!s || n !== giro) return;
+    s.m.invalidateSize({ animate: false });
+    if (!D.posizioneNota() && !s.io) { const f = (await api('fermate')).fermate.find(x => x.id === scelte[0].id); if (f?.punto) s.vai(f.punto); }
+    s.bus(v);
+  });
+  D.permessoPosizione().then(si => { if (si && n === giro) trova(false); });
+  let ultimo = adesso().minuti;
+  orologio = setInterval(async () => { if (document.hidden || adesso().minuti === ultimo) return; ultimo = adesso().minuti; v = await A.vivi(); if (n === giro) { disegna(); sfondo?.bus(v); } }, 3000);
+  // A schermo fermo si preparano ricerca e strade: la prima domanda trova tutto pronto.
+  setTimeout(() => { if (n === giro) api('cerca', { q: 'via' }).then(() => api('vicine', { lat: 39.33, lon: 16.24, quante: 1 })).catch(() => {}); }, 900);
+}
+
+// ---------------------------------------------------------------- sono sul bus
+async function sulBus(n) {
+  const mio = A.aBordo();
+  if (mio) return nav(`#/corsa/${mio.corsa}?g=${mio.giorno}`);
+  mostra(h`${testa()}<h1>Su quale bus sei?</h1><div id="quali" aria-live="polite"><p class="attesa">Guardo dove sei e quali bus passano adesso…</p></div>
+    <p class="p g" style="margin-top:16px">Agli altri arriva solo fra quali fermate è il bus, mai la tua posizione né chi sei.</p>`, 'Sono sul bus');
+  const el = document.getElementById('quali'), scrivi = x => { if (n === giro) el.innerHTML = x.html; };
+  try {
+    const [p, { corse }] = await Promise.all([D.dovesonoOra(true), api('inviaggio')]);
+    if (n !== giro) return;
+    const forse = A.forseSopra(corse, p), scelte = forse.slice(0, 5);
+    if (!scelte.length) return scrivi(h`<p style="padding:14px 0">Non vedo bus di queste linee sulla strada dove sei adesso.</p><button class="b" id="ancora">Riprova</button>`), document.getElementById('ancora').onclick = () => instrada();
+    scrivi(h`${scelte.map(({ c, k }, i) => h`<button class="scelta" data-i="${i}">${ln(c.linea)}<span><b>${c.verso}</b><span class="g p">${k < c.fermate.length - 1 ? `Prossima: ${c.fermate[k + 1].nome}, prevista alle ${ora(c.fermate[k + 1].minuti)}` : 'Al capolinea'}</span></span></button>`)}<p role="status" id="esito" class="p"></p>`);
+    el.onclick = async e => {
+      const b = e.target.closest('[data-i]');
+      if (!b || b.disabled) return;
+      const { c } = scelte[+b.dataset.i];
+      el.querySelectorAll('button').forEach(x => { x.disabled = true; }); b.classList.add('presa'); navigator.vibrate?.(15);
+      try { await A.sali(c, c.giorno, p); if (n === giro) { history.replaceState(null, '', `#/corsa/${c.corsa}?g=${c.giorno}`); instrada(); } }
+      catch (g) { el.querySelectorAll('button').forEach(x => { x.disabled = false; }); b.classList.remove('presa'); document.getElementById('esito').textContent = g instanceof SenzaRete ? 'Manca la rete: riprova quando torna.' : `Non è andata: ${g.message}.`; }
+    };
+  } catch (e) { scrivi(h`<p style="padding:14px 0">${e.message || 'Non riesco a capire dove sei.'}</p><button class="b" id="ancora">Riprova</button>`); const a = document.getElementById('ancora'); if (a) a.onclick = () => instrada(); }
 }
 
 // ---------------------------------------------------------------- ricerca
@@ -148,14 +246,14 @@ async function cerca(n, q) {
       return false;
     }
   };
-  campo.oninput = () => { clearTimeout(freno); freno = setTimeout(aggiorna, 130); };
+  campo.oninput = () => { clearTimeout(freno); freno = setTimeout(aggiorna, 40); };
   campo.onkeydown = e => { if (e.key === 'Enter' && campo.value.trim().length > 1) { e.preventDefault(); clearTimeout(freno); aggiorna().then(ok => ok && trovati[0] && scegli(trovati[0])); } };
   ris.onclick = e => { const b = e.target.closest('[data-i]'); if (b) scegli(trovati[+b.dataset.i]); };
   const qui = document.getElementById('qui');
   if (qui) qui.onclick = async () => {
-    ris.innerHTML = '<p class="attesa">Cerco dove sei…</p>';
+    if (!ris.innerHTML) ris.innerHTML = '<p class="attesa">Cerco dove sei…</p>';
     try {
-      const [lat, lon] = await D.dovesono();
+      const [lat, lon] = await D.dovesonoOra();
       if (!solo) return scegli({ nome: 'La tua posizione', sotto: '', rif: `${lat.toFixed(6)},${lon.toFixed(6)}` });
       const v = (await api('vicine', { lat, lon, quante: 8 })).fermate;
       if (n !== giro) return;
@@ -163,8 +261,11 @@ async function cerca(n, q) {
       else ris.innerHTML = '<p style="padding:14px 0">Non ci sono fermate di queste linee entro due chilometri da te.</p>';
     } catch (e) { if (n === giro) ris.innerHTML = h`<p style="padding:14px 0">${e.message || 'Non riesco a cercare.'}</p>`.html; }
   };
-  campo.focus();
-  if (campo.value) aggiorna(); else vuoto();
+  if (!solo) campo.focus();
+  if (campo.value) aggiorna(); else {
+    vuoto();
+    if (solo && await D.permessoPosizione() && n === giro && !campo.value) qui.click();
+  }
 }
 
 // ---------------------------------------------------------------- percorso
@@ -222,11 +323,10 @@ async function vai(n, q) {
   try { d = await api('percorsi', { da: da.rif, a: a.rif, giorno, ora: modo === 'ora' ? null : oraScelta, arriva_entro: modo === 'entro' || null }); }
   catch (e) { if (n === giro) guasto(e, () => instrada()); return; }
   if (n !== giro) return;
-  const urbani = d.dentro_cosenza ? h`<p class="avviso">Dentro Cosenza girano anche i bus urbani di Co.Me.Tra., che qui non trovi ancora: potrebbero essere più comodi.</p>` : '';
   if (!d.viaggi.length) {
     const testi = { partenza_lontana: ['Da qui non parte nessun bus', `Entro un quarto d’ora a piedi da ${nomeCorto(da.nome)} non ci sono fermate di queste linee.`], arrivo_lontano: ['Fin lì il bus non arriva', `Entro un quarto d’ora a piedi da ${a.nome} non ci sono fermate di queste linee.`] };
     const [titolo, testo] = testi[d.motivo] || ['Non trovo un bus', `Nei prossimi giorni non c’è un viaggio sensato con queste linee${modo === 'entro' ? ' entro quell’ora' : ''}.`];
-    mostra(h`${cima}<h1>${titolo}</h1><p style="margin-top:12px">${testo}</p>${urbani || h`<p class="nota">${COMETRA}</p>`}`, titolo, { fuoco: false });
+    mostra(h`${cima}<h1>${titolo}</h1><p style="margin-top:12px">${testo}</p>`, titolo, { fuoco: false });
     return attacca();
   }
   let scelto = d.consigliato;
@@ -239,7 +339,7 @@ async function vai(n, q) {
       ${passiHtml(v, da, a)}<div id="mappa" class="riquadro" role="img" aria-label="Mappa del percorso"></div>
       ${v.tratti.some(x => x.tracciato_su_strada === false) ? h`<p class="nota" style="margin-top:8px">Dove la linea è dritta non conosciamo la strada precisa del bus.</p>` : ''}
       ${altri.length > 1 ? h`<h2>${modo === 'entro' ? 'Altre partenze' : 'Se non ti va bene'}</h2>${altri.map(([x, i]) => h`<button class="opz" data-v="${i}" aria-current="${i === scelto}"><b>${ora(x.parte)} – ${ora(x.arriva)}</b><span>${durata(x.durata)}</span><span class="g p">${x.giorno !== (modo === 'ora' ? q2.giorno : giorno) ? D.giornoUmano(x.giorno) + ', ' : ''}${x.solo_piedi ? 'a piedi' : h`${x.tratti.filter(y => y.tipo === 'bus').map((y, k) => h`${k ? ' poi ' : ''}${ln(y.linea)}`)} ${x.cambi ? (x.cambi === 1 ? 'un cambio' : x.cambi + ' cambi') : 'diretto'}${x.minuti_piedi ? `, ${x.minuti_piedi} min a piedi` : ''}`}</span></button>`)}` : ''}
-      ${urbani}<p class="nota">${dataOrari(d.controllato)} ${primo ? 'Il traffico non è calcolato.' : ''}</p>`, 'Percorso', { fuoco: false });
+      <p class="nota">${dataOrari(d.controllato)} ${primo ? 'Il traffico non è calcolato.' : ''}</p>`, 'Percorso', { fuoco: false });
     attacca();
     main.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { scelto = +b.dataset.v; disegna(); window.scrollTo({ top: 0 }); });
     import('./mappa.js').then(M => {
@@ -257,7 +357,7 @@ async function vai(n, q) {
 // ---------------------------------------------------------------- partenze
 async function fermata(n, id, q) {
   const giorno = q.get('g') || adesso().giorno;
-  mostra(h`${testa()}<p class="attesa" role="status">Leggo le partenze…</p>`, 'Partenze');
+  attesa(h`${testa()}<p class="attesa" role="status">Leggo le partenze…</p>`, 'Partenze');
   let p;
   try { p = await api(`fermate/${encodeURIComponent(id)}/partenze`, { giorno }); }
   catch (e) { if (n === giro) guasto(e, () => instrada()); return; }
@@ -269,15 +369,13 @@ async function fermata(n, id, q) {
   const vaiGiorno = g => { history.replaceState(null, '', `#/fermata/${f.id}?g=${g}`); instrada(false); };
   const disegna = () => {
     const t = adesso(), oggi = giorno === t.giorno, tutte = p.partenze.filter(x => !linea || x.linea === linea);
-    // Un bus visto prima di questa fermata deve ancora passare, anche se il suo orario è scaduto.
-    const arrivo = x => { const b = oggi && A.visto(vivi, x.corsa, x.giorno); return b && b.k < x.k ? Math.max(t.minuti, x.minuti + Math.max(0, b.ritardo)) : x.minuti; };
-    const passato = x => { const b = A.visto(vivi, x.corsa, x.giorno); return b && b.k >= x.k; };
+    const arrivo = x => oggi ? arrivoDi(x, vivi, t) : x.minuti, passato = x => passatoDi(x, vivi);
     const passate = oggi ? tutte.filter(x => arrivo(x) < t.minuti || passato(x)) : [], dopo = oggi ? tutte.filter(x => arrivo(x) >= t.minuti && !passato(x)).sort((a, b) => arrivo(a) - arrivo(b)) : tutte;
     // Senza segnalazioni non si sa se è passato: per dieci minuti resta in vista.
     const forse = passate.filter(x => t.minuti - x.minuti <= 10 && !passato(x));
     const pref = D.preferite().some(x => x.id === f.id), [primo, ...resto] = dopo;
     const sotto = x => [x.corsia && `corsia ${x.corsia}`, x.a_richiesta && 'a richiesta', x.stimato && 'orario stimato', x.ultima && 'ultima corsa'].filter(Boolean).join(', ');
-    const segnale = x => { const b = A.visto(vivi, x.corsa, x.giorno), m = A.mancato(vivi, x.corsa, x.giorno); return b ? h`<span class="vivo">Visto ${fa(A.minutiFa(vivi, b))}${inRitardo(b.ritardo)}</span>` : m ? h`<span class="vivo no">${m.persone === 1 ? 'Una persona dice' : `${m.persone} persone dicono`} che non è passato</span>` : ''; };
+    const segnale = x => segnaleDi(x, vivi);
     const link = x => `#/corsa/${x.corsa}?da=${f.id}&g=${x.giorno}`;
     const riga = (x, pas) => { const m = arrivo(x) - t.minuti; return h`<a class="riga${pas ? ' pas' : ''}" href="${link(x)}">${ln(x.linea)}<span><b>${x.verso}</b><span class="d">${sotto(x)}</span>${segnale(x)}</span><span class="o">${oggi && !pas && m < 60 ? h`${m ? m + ' min' : 'adesso'}<span>${ora(x.minuti)}</span>` : (x.stimato ? '~' : '') + ora(x.minuti)}</span></a>`; };
     const m1 = primo && arrivo(primo) - t.minuti, poi = D.prossimoGiorno(p, linea);
@@ -295,7 +393,7 @@ async function fermata(n, id, q) {
       ${primo ? '' : h`<p style="padding:20px 0"><b>${passate.length ? 'Per oggi non passa più nulla' : 'Nessuna corsa ' + D.giornoUmano(giorno)}${linea ? ` della linea ${linea}` : ''}.</b>${poi ? h`<br><button class="piu" id="prossimo">Vedi ${D.giornoUmano(poi)}</button>` : ''}</p>`}
       <a class="b s" href="${urlVai({ rif: f.id, nome: f.nome }, null).replace('#/vai', '#/cerca')}">Vai da qui a…</a>
       ${A.attivo() ? h`<a class="piu" href="#/problema?${new URLSearchParams({ dove: `Fermata ${f.nome}, ${f.comune} (${f.id})` })}">C’è un errore in questa pagina?</a>` : ''}
-      <p class="nota">${dataOrari(p.controllato)} ${COMETRA}</p>`, f.nome, { fuoco: false });
+      <p class="nota">${dataOrari(p.controllato)}</p>`, f.nome, { fuoco: false });
     window.scrollTo(0, y);
     main.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { linea = b.dataset.l || null; disegna(); });
     const su = (i, fn) => { const e = document.getElementById(i); if (e) e.onclick = fn; };
@@ -304,7 +402,7 @@ async function fermata(n, id, q) {
     su('prossimo', () => vaiGiorno(poi));
     su('ieri', () => vaiGiorno(D.piuGiorni(giorno, -1))); su('domani', () => vaiGiorno(D.piuGiorni(giorno, 1)));
   };
-  disegna(); window.scrollTo(0, 0); main.focus({ preventScroll: true });
+  disegna(); window.scrollTo(0, 0); main.focus({ preventScroll: true }); rimetti();
   // Ogni minuto, e solo a schermo acceso: orologio e avvistamenti.
   let ultimo = adesso().minuti;
   const rinfresca = async () => { const v = await A.vivi(); if (n !== giro) return; vivi = v; f = conUtenti(p.fermata, v); disegna(); };
@@ -314,14 +412,14 @@ async function fermata(n, id, q) {
 
 // ---------------------------------------------------------------- corsa e linee
 async function corsa(n, id, q) {
-  mostra(h`${testa()}<p class="attesa" role="status">Leggo la corsa…</p>`, 'Corsa');
+  attesa(h`${testa()}<p class="attesa" role="status">Leggo la corsa…</p>`, 'Corsa');
   let c;
   try { c = await api(`corse/${encodeURIComponent(id)}`); } catch (e) { if (n === giro) guasto(e, () => instrada()); return; }
   if (n !== giro) return;
   const t = adesso(), giorno = q.get('g') || t.giorno, stima = c.fermate.some(f => f.stimato);
   // Una corsa della notte prima conta oltre le 24.
   const min = giorno === t.giorno ? t.minuti : giorno === D.piuGiorni(t.giorno, -1) ? t.minuti + 1440 : null;
-  const inCorsa = A.attivo() && min !== null && min >= c.fermate[0].minuti - 15 && min <= c.fermate.at(-1).minuti + 120;
+  const inCorsa = A.attivo() && min !== null && min >= c.fermate[0].minuti - 15 && min <= c.fermate.at(-1).minuti + 60;
   mostra(h`${testa()}<h1>${ln(c.linea)} per ${c.verso}</h1><p class="g" style="margin-top:8px">${D.giornoUmano(giorno)[0].toUpperCase() + D.giornoUmano(giorno).slice(1)}, dalle ${ora(c.fermate[0].minuti)} alle ${ora(c.fermate.at(-1).minuti)}. ${c.fermate.length} fermate.</p>
     ${inCorsa ? h`<section id="vivo" class="avviso" aria-live="polite"></section>` : ''}
     ${fermateHtml(c.fermate, { base: true, giorno, evidenzia: q.get('da'), adessoMin: min })}
@@ -364,16 +462,16 @@ async function corsaViva(n, c, giorno, q) {
   orologio = setInterval(async () => { if (document.hidden || occupato) return; const v = await A.vivi(); if (n === giro) disegna(v); }, 30000);
 }
 async function linee(n) {
-  mostra(h`${testa()}<h1>Le linee</h1><p class="attesa">Leggo…</p>`, 'Linee');
+  attesa(h`${testa()}<h1>Le linee</h1><p class="attesa">Leggo…</p>`, 'Linee');
   try {
     const d = await api('linee');
     if (n !== giro) return;
-    mostra(h`${testa()}<h1>Le linee</h1><div style="margin-top:14px">${d.linee.map(x => h`<a class="riga" href="#/linea/${x.linea}" style="grid-template-columns:3.2rem minmax(0,1fr)">${ln(x.linea)}<span><b>${x.destinazioni.slice(0, 2).join(' · ')}</b><span class="d">${x.destinazioni.slice(2).join(' · ')}</span></span></a>`)}</div><p class="nota">${COMETRA}</p>`, 'Linee');
+    mostra(h`${testa()}<h1>Le linee</h1><div style="margin-top:14px">${d.linee.map(x => h`<a class="riga" href="#/linea/${x.linea}" style="grid-template-columns:3.2rem minmax(0,1fr)">${ln(x.linea)}<span><b>${x.destinazioni.slice(0, 2).join(' · ')}</b><span class="d">${x.destinazioni.slice(2).join(' · ')}</span></span></a>`)}</div>`, 'Linee');
   } catch (e) { if (n === giro) guasto(e, () => instrada()); }
 }
 async function linea(n, nome, q) {
   const giorno = q.get('g') || adesso().giorno;
-  mostra(h`${testa()}<h1>Linea ${nome}</h1><p class="attesa">Leggo…</p>`, `Linea ${nome}`);
+  attesa(h`${testa()}<h1>Linea ${nome}</h1><p class="attesa">Leggo…</p>`, `Linea ${nome}`);
   let d;
   try { d = await api(`linee/${encodeURIComponent(nome)}`, { giorno }); } catch (e) { if (n === giro) guasto(e, () => instrada()); return; }
   if (n !== giro) return;
@@ -543,9 +641,9 @@ function info() {
   mostra(h`${testa()}<h1>Che cos’è Pulman</h1>
     <p style="margin-top:14px">Un’app indipendente che legge gli orari pubblicati dal Consorzio Autolinee TPL e ti dice come arrivare. Non è del Consorzio e gli orari sono quelli previsti.${A.attivo() ? ' Dov’è davvero un bus lo sa solo se qualcuno a bordo lo segnala.' : ' Non sa se un bus è in ritardo.'}</p>
     <h2>Che cosa c’è</h2><p>${stato ? `Linee ${stato.linee.join(', ')}: ${stato.corse} corse e ${stato.fermate} fermate fra Cosenza, Rende, l’Unical e i comuni vicini.` : 'Le linee fra Cosenza, Rende e l’Unical.'}</p>
-    <h2>Che cosa manca</h2><p>I bus urbani di Cosenza, gestiti da Co.Me.Tra. Finché qualcuno non le controlla sul posto, le fermate hanno una posizione indicativa${A.attivo() ? ': se sai dove sono di preciso, puoi segnalarlo dalla loro pagina' : ''}.</p>
+    <h2>Che cosa manca</h2><p>I bus urbani di Cosenza. Finché qualcuno non le controlla sul posto, le fermate hanno una posizione indicativa${A.attivo() ? ': se sai dove sono di preciso, puoi segnalarlo dalla loro pagina' : ''}.</p>
     ${A.attivo() ? h`<h2>Dai una mano</h2><p>Cerchiamo persone che controllino le segnalazioni.</p><a class="piu" href="#/moderatori">Diventa moderatore</a>` : ''}
-    <h2>I tuoi dati</h2><p>Ricerche, percorsi e posizione restano su questo telefono: i conti si fanno qui. Anche posti e fermate salvate.${A.attivo() ? ' Se segnali un bus inviamo solo la corsa e fra quali fermate è; se segnali una fermata, il punto che scegli. Al posto del tuo nome c’è un numero a caso, creato da questo telefono, che serve a contare le persone. Avvistamenti e mancati passaggi si cancellano dopo una settimana.' : ''} Il sito è ospitato da GitHub${A.attivo() ? ' e le segnalazioni da Cloudflare, che vedono' : ', che vede'} l’indirizzo di rete di chi si collega.</p>
+    <h2>I tuoi dati</h2><p>Ricerche, percorsi e posizione restano su questo telefono: i conti si fanno qui. Anche posti e fermate salvate.${A.attivo() ? ' Se segnali un bus inviamo solo la corsa e fra quali fermate è; se segnali una fermata, il punto che scegli. Al posto del tuo nome c’è un numero a caso, creato da questo telefono, che serve a contare le persone. Dopo una settimana quel numero viene tolto e restano solo i dati, anonimi, per misurare i ritardi. Resta soltanto per chi è stato bloccato.' : ''} Il sito è ospitato da GitHub${A.attivo() ? ' e le segnalazioni da Cloudflare, che vedono' : ', che vede'} l’indirizzo di rete di chi si collega.</p>
     <button class="b s" id="svuota">Cancella posti e fermate salvate</button>
     <h2>Fonti</h2><p>Orari: <a href="https://www.consorzioautolineetpl.it">Consorzio Autolinee TPL</a>. Posizione delle fermate: GTFS della Regione Calabria. Numeri civici: <a href="https://www.anncsu.gov.it">ANNCSU</a>, Agenzia delle Entrate e Istat. Strade, luoghi e mappa: © collaboratori di <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, licenza ODbL.</p>
     <p class="nota">${dataOrari(stato?.controllato)} Versione ${stato?.versione || 'sconosciuta'}.</p>`, 'Informazioni');
@@ -558,12 +656,32 @@ function instrada(nuova = true) {
   clearInterval(orologio);
   const [via, resto = ''] = location.hash.replace(/^#/, '').split(/\?(.*)/s), q = new URLSearchParams(resto);
   const [, pagina, id] = via.split('/');
-  const p = { '': () => home(n), cerca: () => cerca(n, q), vai: () => vai(n, q), fermata: () => fermata(n, decodeURIComponent(id), q), corsa: () => corsa(n, decodeURIComponent(id), q), linee: () => linee(n), linea: () => linea(n, decodeURIComponent(id), q), mappa: () => mappa(n, q), segnala: () => A.attivo() ? segnala(n, decodeURIComponent(id)) : spento(), problema: () => A.attivo() ? problema(q) : spento(), moderatori: () => A.attivo() ? moderatori() : spento(), moderazione: () => A.attivo() ? moderazione(n, q) : spento(), info }[pagina || ''];
-  (p || (() => home(n)))();
+  const p = { '': () => casa(n), bus: () => A.attivo() ? sulBus(n) : spento(), cerca: () => cerca(n, q), vai: () => vai(n, q), fermata: () => fermata(n, decodeURIComponent(id), q), corsa: () => corsa(n, decodeURIComponent(id), q), linee: () => linee(n), linea: () => linea(n, decodeURIComponent(id), q), mappa: () => mappa(n, q), segnala: () => A.attivo() ? segnala(n, decodeURIComponent(id)) : spento(), problema: () => A.attivo() ? problema(q) : spento(), moderatori: () => A.attivo() ? moderatori() : spento(), moderazione: () => A.attivo() ? moderazione(n, q) : spento(), info }[pagina || ''];
+  (p || (() => casa(n)))();
+  segnaBarra(pagina || '');
 }
-let passi = 0;
-window.addEventListener('hashchange', () => { if (versioneNuova && !A.aBordo()) return location.reload(); passi++; instrada(); });
-main.addEventListener('click', e => { if (e.target.closest('[data-dietro]')) { if (passi > 0) { passi -= 2; history.back(); } else nav('#/'); } });
+// Tornando indietro si ritrova la pagina dov'era. `strada` è la fila delle pagine aperte.
+const strada = [[location.hash, 0]];
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+window.addEventListener('scroll', () => { if (strada.at(-1)[0] === location.hash) strada.at(-1)[1] = window.scrollY; }, { passive: true });
+window.addEventListener('hashchange', () => {
+  if (versioneNuova && !A.aBordo()) return location.reload();
+  if (strada.at(-2)?.[0] === location.hash) { strada.pop(); daRipristinare = strada.at(-1)[1]; } else { strada.push([location.hash, 0]); daRipristinare = 0; }
+  instrada();
+});
+main.addEventListener('click', e => { if (e.target.closest('[data-dietro]')) { if (strada.length > 1) history.back(); else nav('#/'); } });
+// La barra in basso, a portata di pollice.
+const barraGiu = document.getElementById('barra');
+function segnaBarra(pagina) {
+  const voci = [['', 'cerca', 'Vai'], ['cerca?per=fermata', 'palo', 'Fermate'], ...(A.attivo() ? [['bus', 'bus', 'Sono sul bus']] : []), ['linee', 'linee', 'Linee'], ['info', 'altro', 'Altro']];
+  const qual = { '': '', vai: '', cerca: /per=fermata/.test(location.hash) ? 'cerca?per=fermata' : '', fermata: 'cerca?per=fermata', corsa: A.aBordo() ? 'bus' : 'linee', bus: 'bus', linee: 'linee', linea: 'linee' }[pagina] ?? 'info';
+  barraGiu.innerHTML = h`${voci.map(([dove, i, nome]) => h`<a href="#/${dove}"${dove === qual ? grezzo(' aria-current="page"') : ''}>${icona(i)}<span>${nome}</span></a>`)}`.html;
+}
+// Appena il dito tocca una fermata o una corsa se ne preparano i dati, prima che si alzi.
+document.addEventListener('pointerdown', e => {
+  const m = e.target.closest?.('a[href]')?.getAttribute('href').match(/^#\/(fermata|corsa)\/([^?]+)(?:.*[?&]g=([\d-]+))?/);
+  if (m) api(m[1] === 'corsa' ? `corse/${m[2]}` : `fermate/${m[2]}/partenze`, m[1] === 'corsa' ? {} : { giorno: m[3] || adesso().giorno }).catch(() => {});
+}, { passive: true });
 const avvisaRete = () => { const r = document.getElementById('rete'); r.hidden = navigator.onLine; r.textContent = 'Senza rete: orari e percorsi ci sono, gli avvistamenti dei bus no.'; };
 window.addEventListener('online', avvisaRete); window.addEventListener('offline', avvisaRete); avvisaRete();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && /^#\/(fermata|$)|^$/.test(location.hash)) instrada(); });

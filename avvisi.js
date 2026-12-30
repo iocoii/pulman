@@ -33,7 +33,8 @@ export const minutiFa = (v, b) => Math.max(0, Math.round((Date.now() - v.scarto 
 
 const FUORI = 400; // metri dalla strada del bus: le posizioni delle fermate non sono perfette
 // Fra quali fermate si trova chi è sul bus. Ai giri che ripassano dallo stesso punto decide l'ora.
-export function dove(c, punto, minuti) {
+export const dove = (c, punto, minuti) => collocato(c, punto, minuti)?.k ?? null;
+function collocato(c, punto, minuti) {
   const conPunto = c.fermate.map((f, k) => ({ ...f, k })).filter(f => f.punto);
   let i = 0, meglio = null;
   const linea = c.tracciato || [];
@@ -50,7 +51,11 @@ export function dove(c, punto, minuti) {
     const costo = lontano + 12 * Math.min(fuoriOra, 60);
     if (lontano <= FUORI && (!meglio || costo < meglio.costo)) meglio = { costo, k: metri(punto, b.punto) < 60 ? b.k : a.k };
   }
-  return meglio ? meglio.k : null;
+  return meglio;
+}
+// Le corse su cui si può essere adesso, dalla più probabile: strada vicina e ora giusta.
+export function forseSopra(corse, punto) {
+  return corse.flatMap(c => { const m = minutiCorsa(c.giorno), x = m === null ? null : collocato(c, punto, m); return x ? [{ c, ...x }] : []; }).sort((a, b) => a.costo - b.costo);
 }
 function dalSegmento(p, a, b) {
   const k = Math.cos(p[0] * Math.PI / 180), bx = (b[1] - a[1]) * k, by = b[0] - a[0], n = bx * bx + by * by;
@@ -82,11 +87,11 @@ export async function sali(c, giorno, punto) {
 async function aggiorna(punto, precisione) {
   const b = bordo, m = b && minutiCorsa(b.giorno);
   if (!b || precisione > 200) return;
-  if (m === null || m > b.c.fermate.at(-1).minuti + 120) return scendi();
+  if (m === null || m > b.c.fermate.at(-1).minuti + 60) return scendi();
   const k = dove(b.c, punto, m);
   if (k === null) { if (++b.fuori >= 5) scendi(); return; } // è sceso, o ha cambiato strada
   b.fuori = 0;
-  if (k < b.k || (k === b.k && Date.now() - b.inviato < 120000) || b.invio) return;
+  if (k < b.k || (k === b.k && Date.now() - b.inviato < 180000) || b.invio) return;
   b.invio = true;
   try { await invia('avvistamento', { corsa: b.c.corsa, giorno: b.giorno, k }); b.k = k; b.inviato = Date.now(); } catch { /* si riprova alla prossima posizione */ }
   b.invio = false;
