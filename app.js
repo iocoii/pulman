@@ -19,7 +19,7 @@ const nav = p => { location.hash = p; };
 const urlVai = (da, a, extra = {}) => '#/vai?' + new URLSearchParams({ ...(da && { da: da.rif, dn: da.nome }), ...(a && { a: a.rif, an: a.nome }), ...extra });
 const minuscola = s => /^(Via|Viale|Corso|Piazza|Piazzale|Largo|Contrada|Bivio|Località)\b/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const circa = x => x.stimato ? 'circa ' : '';
-const doveSta = f => !f.punto ? 'Posizione sconosciuta.' : f.incertezza_m > 50 ? `Posizione approssimata: può essere fino a ${f.incertezza_m} metri più in là.` : f.giudizio === 'contraddetta' ? 'Posizione da confermare: può essere più in là.' : f.giudizio === 'concorde' ? '' : 'Posizione indicativa: guardati intorno.';
+const doveSta = f => f.fonte === 'regione' ? 'Il quadro orario del Consorzio salta questa fermata: ce la dà la Regione, e gli orari qui sono stimati.' : !f.punto ? 'Posizione sconosciuta.' : f.incertezza_m > 50 ? `Posizione approssimata: può essere fino a ${f.incertezza_m} metri più in là.` : f.giudizio === 'contraddetta' ? 'Posizione da confermare: può essere più in là.' : f.giudizio === 'concorde' ? '' : 'Posizione indicativa: guardati intorno.';
 
 let stato = null, giro = 0, mappaViva = null, orologio = null;
 // Le fermate spostate dagli utenti valgono subito, senza aspettare una nuova pubblicazione.
@@ -423,7 +423,7 @@ async function corsa(n, id, q) {
   mostra(h`${testa()}<h1>${ln(c.linea)} per ${c.verso}</h1><p class="g" style="margin-top:8px">${D.giornoUmano(giorno)[0].toUpperCase() + D.giornoUmano(giorno).slice(1)}, dalle ${ora(c.fermate[0].minuti)} alle ${ora(c.fermate.at(-1).minuti)}. ${c.fermate.length} fermate.</p>
     ${inCorsa ? h`<section id="vivo" class="avviso" aria-live="polite"></section>` : ''}
     ${fermateHtml(c.fermate, { base: true, giorno, evidenzia: q.get('da'), adessoMin: min })}
-    ${stima ? h`<p class="nota">~ Il Consorzio non ha scritto questo orario: lo ricaviamo dalle altre corse.</p>` : ''}
+    ${stima ? h`<p class="nota">~ Il Consorzio non ha scritto questo orario: lo stimiamo dalle fermate vicine.</p>` : ''}
     <div id="mappa" class="riquadro" role="img" aria-label="Percorso della corsa"></div>
     ${A.attivo() ? h`<a class="piu" href="#/problema?${new URLSearchParams({ dove: `Linea ${c.linea} per ${c.verso}, ${giorno}, dalle ${ora(c.fermate[0].minuti)} (${c.corsa})` })}">Un orario è sbagliato?</a>` : ''}
     <p class="nota">Percorso su strada indicativo. ${dataOrari(stato?.controllato)}</p>`, `Linea ${c.linea}`);

@@ -1,5 +1,5 @@
 // Tutta l'app sta sul telefono: senza rete funzionano orari, ricerca e percorsi.
-const GUSCIO = 'pulman-guscio-a5cc823e68', DATI = 'pulman-dati-3';
+const GUSCIO = 'pulman-guscio-99297b1d16', DATI = 'pulman-dati-3';
 const FILE = ['./', 'index.html', 'stile.css', 'app.js', 'dati.js', 'avvisi.js', 'lettore.js', 'operaio.js', 'motore.js', 'cerca.js', 'testo.js', 'viaggi.js', 'piedi.js', 'mappa.js', 'manifest.webmanifest',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css', 'font/FiraSans-Regular.woff2', 'font/FiraSans-SemiBold.woff2',
   'font/FiraSansCondensed-SemiBold.woff2', 'font/NotoSerif-Regular.woff2', 'icone/icona.svg', 'icone/icona-192.png'];
