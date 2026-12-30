@@ -162,3 +162,4 @@ body.casa .campo svg{color:var(--terra)}
 body.casa #fondo .leaflet-control-zoom{display:none}
 body.casa #fondo .leaflet-bottom.leaflet-right{right:auto;left:0;bottom:20px}
 #bordo:not([hidden])~#fondo{height:calc(46dvh + 54px)}
+.duesensi{display:grid;place-items:center;font:700 15px/1 system-ui,sans-serif;color:var(--terra);pointer-events:none}

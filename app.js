@@ -80,7 +80,9 @@ async function mappaCasa(n) {
     } };
   api('fermate').then(({ fermate }) => {
     for (const f of fermate) if (f.punto) segni.push(L.circleMarker(f.punto, { renderer: tela, radius: 6, color: '#a8452a', weight: 2.5, fillColor: '#fff', fillOpacity: 1 }).on('click', () => nav(`#/fermata/${f.id}`)).addTo(m));
-    const misura = () => segni.forEach(s => s.setRadius(m.getZoom() < 14 ? 3 : m.getZoom() < 16 ? 6 : 9));
+    // Un punto con ⇅ serve tutti e due i sensi: senza, sembrerebbe che manchi un verso.
+    const doppie = L.layerGroup(fermate.filter(f => f.punto && f.due_versi).map(f => L.marker(f.punto, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'duesensi', html: '⇅', iconSize: [22, 22] }) })));
+    const misura = () => { const z = m.getZoom(); segni.forEach(s => s.setRadius(z < 14 ? 3 : z < 16 ? 6 : 10)); if (z >= 16) doppie.addTo(m); else doppie.remove(); };
     m.on('zoomend', misura); misura();
   }).catch(() => {});
   return sfondo;
@@ -382,6 +384,7 @@ async function fermata(n, id, q) {
     const y = window.scrollY;
     mostra(h`${testa('Indietro', h`<button class="tondo" id="stella" aria-pressed="${pref}" aria-label="${pref ? 'Togli dalle' : 'Aggiungi alle'} fermate salvate">${icona('stella')}</button>`)}
       <h1>${f.nome}</h1><p class="g" style="margin-top:4px">${f.comune}${f.punto ? h`${f.comune ? ' · ' : ''}<a href="#/mappa?f=${f.id}">sulla mappa</a>` : ''}</p>
+      ${f.due_versi ? h`<p class="g p">⇅ Vale per tutti e due i sensi: qui passano sia i bus dell’andata sia quelli del ritorno.</p>` : ''}
       ${f.verificata ? (f.persone ? h`<p class="g p">Posizione confermata da ${persone(f.persone)}.</p>` : '') : h`<p class="g p">${doveSta(f)}${A.attivo() ? h` <a href="#/segnala/${f.id}">${f.giudizio === 'concorde' ? 'Non è qui? Segnalalo' : 'Sai dov’è di preciso?'}</a>` : ''}</p>`}
       <div class="giorno"><button class="ind" id="ieri" ${giorno <= t.giorno ? grezzo('disabled style="visibility:hidden"') : ''} aria-label="Giorno prima">${icona('ind')}</button><b>${oggi ? `Oggi, ${D.giornoLungo(giorno)}` : D.giornoUmano(giorno)}</b><button class="ind" id="domani" aria-label="Giorno dopo" style="transform:scaleX(-1)">${icona('ind')}</button></div>
       ${f.linee.length > 1 ? h`<div class="chip" role="group" aria-label="Linee"><button data-l="" aria-pressed="${!linea}">Tutte</button>${f.linee.map(x => h`<button data-l="${x}" aria-pressed="${linea === x}">${x}</button>`)}</div>` : ''}
