@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Pulman, i bus di Cosenza, Rende e Unical</title>
+<meta name="description" content="Dove vai? Orari e percorsi dei bus del Consorzio Autolinee fra Cosenza, Rende e l'Unical.">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone/icona.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icone/icona-180.png">
+<link rel="preload" href="font/NotoSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="stile.css">
+</head>
+<body>
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+<div id="rete" role="status" hidden></div>
+<div id="bordo" hidden></div>
+<main id="contenuto" tabindex="-1"></main>
+<noscript><p style="padding:24px">Per usare Pulman serve JavaScript.</p></noscript>
+<script src="vendor/leaflet/leaflet.js" defer></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
